@@ -35,12 +35,61 @@ const WEATHER_BY_CITY: Record<string, string> = {
   quetta: "15°C",
 };
 
-function getWeatherDetails(city: string): string {
+function getWeatherInfo(city: string): string {
   return WEATHER_BY_CITY[city.trim().toLowerCase()] ?? "City not found";
 }
 
-const tools: Record<string, (input: string) => string> = {
-  getWeatherDetails,
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+async function liveWeatherDetails(city: string): Promise<string> {
+  const apiKey = process.env.WEATHER_API_KEY;
+  if (!apiKey) {
+    throw new Error("WEATHER_API_KEY environment variable is required for live weather");
+  }
+
+  const url = new URL("https://api.weatherapi.com/v1/current.json");
+  url.searchParams.set("key", apiKey);
+  url.searchParams.set("q", city);
+
+  const response = await fetch(url);
+  const data: unknown = await response.json();
+
+  if (!response.ok) {
+    const apiError =
+      isRecord(data) && isRecord(data.error) ? data.error.message : undefined;
+    const detail =
+      typeof apiError === "string" ? apiError : response.statusText;
+    throw new Error(
+      `WeatherAPI request failed (${response.status})${detail ? `: ${detail}` : ""}`,
+    );
+  }
+
+  const location =
+    isRecord(data) && isRecord(data.location) ? data.location : undefined;
+  const current =
+    isRecord(data) && isRecord(data.current) ? data.current : undefined;
+  const condition =
+    current && isRecord(current.condition) ? current.condition : undefined;
+
+  if (
+    !location ||
+    typeof location.name !== "string" ||
+    !current ||
+    typeof current.temp_c !== "number" ||
+    !condition ||
+    typeof condition.text !== "string"
+  ) {
+    throw new Error("WeatherAPI returned an unexpected response");
+  }
+
+  return `${location.name}: ${current.temp_c}°C, ${condition.text}`;
+}
+
+const tools: Record<string, (input: string) => string | Promise<string>> = {
+  getWeatherInfo,
+  liveWeatherDetails,
 };
 
 // ---------------------------------------------------------------------------
@@ -82,19 +131,34 @@ Once you get the observation, return the final answer based on the START prompt 
 Respond with exactly ONE JSON object per turn and strictly follow the JSON format in the example.
 
 Available tools:
-- function getWeatherDetails(city: string)
-  getWeatherDetails accepts a city name as a string and returns the temperature for that city.
+- function getWeatherInfo(city: string)
+  Returns the static sample temperature for supported cities, or exactly "City not found".
+- function liveWeatherDetails(city: string)
+  Returns the current temperature and condition from WeatherAPI.
+
+For every weather request, call getWeatherInfo first. If it returns a temperature,
+use that static result and do not call liveWeatherDetails. If it returns exactly
+"City not found", call liveWeatherDetails with the same city and use its result.
+For requests involving multiple cities, apply this sequence to each city. Do not
+invent weather data; if liveWeatherDetails fails, tell the user live weather could
+not be retrieved.
 
 Example:
 START
 { "type": "user", "user": "What is the sum of the weather in Islamabad and Lahore?" }
-{ "type": "plan", "plan": "I will use getWeatherDetails to get the weather of Islamabad." }
-{ "type": "action", "function": "getWeatherDetails", "input": "Islamabad" }
+{ "type": "plan", "plan": "I will use getWeatherInfo to get the weather of Islamabad." }
+{ "type": "action", "function": "getWeatherInfo", "input": "Islamabad" }
 { "type": "observation", "observation": "10°C" }
-{ "type": "plan", "plan": "I will use getWeatherDetails to get the weather of Lahore." }
-{ "type": "action", "function": "getWeatherDetails", "input": "Lahore" }
+{ "type": "plan", "plan": "I will use getWeatherInfo to get the weather of Lahore." }
+{ "type": "action", "function": "getWeatherInfo", "input": "Lahore" }
 { "type": "observation", "observation": "8°C" }
 { "type": "output", "output": "The sum of the weather in Islamabad and Lahore is 18°C." }
+
+For a city without a static sample:
+{ "type": "action", "function": "getWeatherInfo", "input": "London" }
+{ "type": "observation", "observation": "City not found" }
+{ "type": "action", "function": "liveWeatherDetails", "input": "London" }
+{ "type": "observation", "observation": "London: 13°C, Cloudy" }
 `;
 
 // ---------------------------------------------------------------------------
@@ -149,7 +213,7 @@ async function runAgent(
       case "action": {
         const tool = tools[parsed.function];
         const observation = tool
-          ? tool(parsed.input)
+          ? await tool(parsed.input)
           : `Unknown tool: ${parsed.function}`;
         // "user" role works on every model; "developer" is not universally supported
         messages.push({

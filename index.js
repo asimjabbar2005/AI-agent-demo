@@ -10,7 +10,7 @@ const client = new OpenAI({
 });
 
 //Tools
-function getWeatherDetails(city) {
+function getWeatherInfo(city) {
   switch (city.toLowerCase()) {
     case "islamabad":
       return "10°C";
@@ -28,7 +28,7 @@ function getWeatherDetails(city) {
 }
 
 const tools = {
-  getWeatherDetails: getWeatherDetails,
+  getWeatherInfo: getWeatherInfo,
 };
 
 const SYSTEM_PROMPT = `You are a helpful assistant with START, PLAN, ACTION, Observation and Output State.
@@ -39,17 +39,17 @@ Onceyou get the observation, Return the AI response based on START prompt and Ob
 Strictly follow the JSON output format as in examples
 
 Available Tools:
--function getWeatherDetails(city: string)
-getWeatherDetails is function that accepts city name as string and returns the weather details.
+-function getWeatherInfo(city: string)
+getWeatherInfo is function that accepts city name as string and returns the weather details.
 
 Example:
 START
 { "type": "user", "user": What is the sum of weather Islamabad and Lahore?" }
-{"type": "plan", "plan": "I will use the getWeatherDetails function to get the weather details of Islamabad."}
-{"type": "action", "function": "getWeatherDetails", "input": "Islamabad"}
+{"type": "plan", "plan": "I will use the getWeatherInfo function to get the weather details of Islamabad."}
+{"type": "action", "function": "getWeatherInfo", "input": "Islamabad"}
 {"type": "observation", "observation": "10°C"}
-{"type": "plan", "plan": "I will use the getWeatherDetails function to get the weather details of Lahore."}
-{"type": "action", "function": "getWeatherDetails", "input": "Lahore"}
+{"type": "plan", "plan": "I will use the getWeatherInfo function to get the weather details of Lahore."}
+{"type": "action", "function": "getWeatherInfo", "input": "Lahore"}
 {"type": "observation", "observation": "8°C"}
 {"type": "output", "output": "The sum of weather in Islamabad and Lahore is 18°C."}
 `;

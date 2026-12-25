@@ -1,8 +1,8 @@
 # Weather Agent
 
-A small command-line AI agent written in TypeScript. It uses **native tool calling** through the OpenAI SDK, pointed at [OpenRouter](https://openrouter.ai), to answer weather questions by calling a function instead of guessing.
+A small command-line AI agent written in TypeScript. It uses [OpenRouter](https://openrouter.ai) to answer weather questions, checking static sample data first and using [WeatherAPI](https://www.weatherapi.com/) for other cities.
 
-This is a learning and demo project. The weather data is hard-coded sample data, not a live weather service.
+This is a learning and demo project. Static sample weather data is used for supported cities; other cities use live current conditions from WeatherAPI.
 
 ## How it works
 
@@ -10,12 +10,12 @@ This is a learning and demo project. The weather data is hard-coded sample data,
 You ──► Agent loop ──► LLM (via OpenRouter)
               ▲              │
               │              ▼ requests a tool call
-              └── tool result ◄── getWeatherDetails(city)
+              └── tool result ◄── getWeatherInfo(city) or liveWeatherDetails(city)
 ```
 
-1. Your question is sent to the model along with a JSON schema describing the `getWeatherDetails` tool.
-2. If the model replies with `tool_calls`, the agent runs each tool and sends the results back as `role: "tool"` messages.
-3. The loop repeats until the model returns a plain-text answer, which is printed.
+1. Your question is sent to the model along with instructions for using the weather tools.
+2. The model checks the static weather samples first. If a city is not listed, it calls WeatherAPI for current conditions.
+3. Tool results are returned to the model, which then produces the answer.
 
 The model can request several tools in one turn (for example, two cities), and the agent runs all of them.
 
@@ -32,6 +32,7 @@ The model can request several tools in one turn (for example, two cities), and t
 
 - Node.js 18 or newer
 - An [OpenRouter](https://openrouter.ai/keys) API key
+- A [WeatherAPI](https://www.weatherapi.com/) key for cities without static sample data
 
 ## Setup
 
@@ -49,11 +50,12 @@ cp .env.example .env
 Your `.env` file should look like this:
 
 ```
-OPENROUTER_API_KEY=your_key_here
+OPENROUTER_API_KEY=your_openrouter_key_here
+WEATHER_API_KEY=your_weatherapi_key_here
 # OPENROUTER_MODEL=openai/gpt-4o-mini
 ```
 
-`.env` is listed in `.gitignore`. Never commit your key.
+`WEATHER_API_KEY` is only needed when requesting a city without static sample data. `.env` is listed in `.gitignore`. Never commit your keys.
 
 ## Run
 
@@ -67,14 +69,14 @@ You will see a `>>:` prompt. Type a question, or `exit` / `quit` to leave.
 
 ```
 >>: What is the sum of the weather in Islamabad and Lahore?
-[tool] getWeatherDetails({"city":"Islamabad"}) -> 10°C
-[tool] getWeatherDetails({"city":"Lahore"}) -> 8°C
+[tool] getWeatherInfo({"city":"Islamabad"}) -> 10°C
+[tool] getWeatherInfo({"city":"Lahore"}) -> 8°C
 bot: The sum of the temperatures in Islamabad and Lahore is 18°C.
 ```
 
 The exact wording varies by model. The `[tool]` lines show each function call the agent made.
 
-Supported sample cities: Islamabad, Lahore, Peshawar, Karachi, Quetta. Any other city returns "City not found".
+Supported sample cities: Islamabad, Lahore, Peshawar, Karachi, Quetta. Other cities are looked up using live WeatherAPI data.
 
 ## Configuration
 
@@ -82,6 +84,7 @@ Supported sample cities: Islamabad, Lahore, Peshawar, Karachi, Quetta. Any other
 |---|---|---|---|
 | `OPENROUTER_API_KEY` | Yes | None | Your OpenRouter API key |
 | `OPENROUTER_MODEL` | No | `openai/gpt-4o-mini` | Any OpenRouter model that supports tool calling |
+| `WEATHER_API_KEY` | For non-sample cities | None | WeatherAPI key used to retrieve current weather |
 
 Not every model supports tools. Check the model's page on OpenRouter before switching, especially for `:free` models, which also have strict daily request limits.
 
@@ -89,6 +92,7 @@ Not every model supports tools. Check the model's page on OpenRouter before swit
 
 | Command | Description |
 |---|---|
+| `npm run build` | Compile TypeScript into `dist/` |
 | `npm start` | Run the agent with `tsx` (no build step) |
 | `npm run typecheck` | Type-check the code without running it |
 
